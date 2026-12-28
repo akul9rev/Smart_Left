@@ -1,0 +1,6 @@
+.env
+.env.*
+!.env.example
+!.env.sample
+*.log
+smartleft api key openai.txt
