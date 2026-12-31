@@ -40,10 +40,20 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
-        http.csrf(csrf -> csrf.disable())
+        // Stateless API clients send the JWT explicitly. Keep CSRF protection for browser sessions.
+        http.csrf(csrf -> csrf.ignoringRequestMatchers(request -> {
+                    String path = request.getServletPath();
+                    String authorization = request.getHeader("Authorization");
+                    boolean login = "POST".equals(request.getMethod())
+                            && ("/api/auth/login".equals(path) || "/api/auth/register".equals(path))
+                            && request.getContentType() != null
+                            && "application/json".equalsIgnoreCase(request.getContentType().split(";", 2)[0].trim());
+                    return login || (path.startsWith("/api/") && authorization != null
+                            && authorization.startsWith("Bearer ") && authorization.length() > 7);
+                }))
                 .authorizeHttpRequests(authz -> authz
                         .requestMatchers("/api/auth/**").permitAll()
-                        .requestMatchers("/h2-console/**").permitAll()
+                        .requestMatchers("/h2-console/**").denyAll()
                         .requestMatchers("/").permitAll()
                         .anyRequest().authenticated()
                 )
@@ -51,7 +61,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
 
         http.addFilterBefore(jwtRequestFilter, UsernamePasswordAuthenticationFilter.class);
-        http.headers(headers -> headers.frameOptions().disable());
+        
         
         return http.build();
     }
