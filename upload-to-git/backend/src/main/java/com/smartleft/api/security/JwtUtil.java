@@ -15,7 +15,7 @@ import java.util.function.Function;
 @Component
 public class JwtUtil {
 
-    @Value("${jwt.secret:mySecretKey}")
+    @Value("${jwt.secret:}")
     private String secret;
 
     @Value("${jwt.expiration:86400000}")
@@ -39,7 +39,10 @@ public class JwtUtil {
     }
 
     private Claims extractAllClaims(String token) {
+        // This service issues only uncompressed, signed claims.
         return Jwts.parser()
+                .zip().clear().and()
+                .enc().clear().and()
                 .verifyWith(getSigningKey())
                 .build()
                 .parseSignedClaims(token)
