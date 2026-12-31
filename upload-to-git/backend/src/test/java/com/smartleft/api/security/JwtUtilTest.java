@@ -1,13 +1,14 @@
 package com.smartleft.api.security;
 
-import io.jsonwebtoken.JwtException;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
+import com.auth0.jwt.JWT;
+import com.auth0.jwt.algorithms.Algorithm;
+import com.auth0.jwt.exceptions.JWTVerificationException;
+import java.time.Instant;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.core.userdetails.User;
 
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -35,16 +36,22 @@ class JwtUtilTest {
     }
 
     @Test
-    void rejectsCompressedClaims() {
-        var key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
-        var token = Jwts.builder().subject("test").compressWith(Jwts.ZIP.DEF).signWith(key).compact();
-        assertThrows(JwtException.class, () -> jwt.extractUsername(token));
+    void rejectsCompressedAndEncryptedFormats() {
+        var signed = JWT.create().withSubject("test").withExpiresAt(Instant.now().plusSeconds(60))
+                .withHeader(Map.of("zip", "DEF")).sign(Algorithm.HMAC256(secret));
+        assertThrows(JWTVerificationException.class, () -> jwt.extractUsername(signed));
+        assertThrows(JWTVerificationException.class, () -> jwt.extractUsername("a.b.c.d.e"));
     }
 
     @Test
-    void rejectsEncryptedClaims() {
-        var key = Jwts.ENC.A256GCM.key().build();
-        var token = Jwts.builder().subject("test").encryptWith(key, Jwts.ENC.A256GCM).compact();
-        assertThrows(JwtException.class, () -> jwt.extractUsername(token));
+    void requiresValidSignatureAndExpiration() {
+        var key = Algorithm.HMAC256(secret);
+        var missing = JWT.create().withSubject("test").sign(key);
+        var expired = JWT.create().withSubject("test").withExpiresAt(Instant.now().minusSeconds(60)).sign(key);
+        var wrong = JWT.create().withSubject("test").withExpiresAt(Instant.now().plusSeconds(60))
+                .sign(Algorithm.HMAC256(UUID.randomUUID().toString()));
+        for (String token : new String[]{missing, expired, wrong}) {
+            assertThrows(JWTVerificationException.class, () -> jwt.extractUsername(token));
+        }
     }
 }
